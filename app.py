@@ -57,6 +57,62 @@ def response_text(response):
     return response.choices[0].message.content or ""
 
 
+def extract_json_object(text):
+    """Extract the first top-level JSON object from a model response."""
+    start = text.find("{")
+    end = text.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        return text
+    return text[start:end + 1]
+
+
+def escape_control_chars_in_json_strings(text):
+    """Escape raw newlines/tabs inside JSON strings while preserving JSON whitespace."""
+    result = []
+    in_string = False
+    escaped = False
+
+    for char in text:
+        if escaped:
+            result.append(char)
+            escaped = False
+            continue
+
+        if char == "\\":
+            result.append(char)
+            escaped = True
+            continue
+
+        if char == '"':
+            result.append(char)
+            in_string = not in_string
+            continue
+
+        if in_string and char == "\n":
+            result.append("\\n")
+        elif in_string and char == "\r":
+            result.append("\\r")
+        elif in_string and char == "\t":
+            result.append("\\t")
+        elif in_string and ord(char) < 32:
+            result.append(" ")
+        else:
+            result.append(char)
+
+    return "".join(result)
+
+
+def parse_report_json(raw):
+    """Parse model JSON with cleanup for common LLM formatting mistakes."""
+    cleaned = re.sub(r"```(?:json)?|```", "", raw).strip()
+    cleaned = extract_json_object(cleaned)
+    try:
+        return json.loads(cleaned)
+    except json.JSONDecodeError:
+        cleaned = escape_control_chars_in_json_strings(cleaned)
+        return json.loads(cleaned)
+
+
 LANGUAGES = {
     "English": "English",
     "Hindi (हिन्दी)": "Hindi",
@@ -354,13 +410,15 @@ Base your recommendations on:
 3. State Agricultural University recommendations for the region
 4. Soil Health Card scheme norms (Government of India)
 
-Only include in JSON - no extra text outside the JSON block."""
+Only include valid JSON - no markdown fences, no extra text outside the JSON object.
+Do not insert raw line breaks inside JSON string values; keep each value as a single JSON-safe string."""
 
     with st.spinner("🧪 Analyzing soil data..."):
         try:
             response = get_groq_client().chat.completions.create(
                 model="llama-3.1-8b-instant",
                 max_tokens=4000,
+                response_format={"type": "json_object"},
                 messages=[{"role": "user", "content": prompt}]
             )
         except Exception as exc:
@@ -368,9 +426,8 @@ Only include in JSON - no extra text outside the JSON block."""
             return local_report(inputs)
 
     raw = response_text(response)
-    raw = re.sub(r"```json|```", "", raw).strip()
     try:
-        return json.loads(raw)
+        return parse_report_json(raw)
     except Exception as exc:
         st.warning(f"AI response was not valid JSON, using local fallback report. Details: {exc}")
         return local_report(inputs)
@@ -469,8 +526,7 @@ Return ONLY the translated JSON, no extra text.
             max_tokens=300,
             messages=[{"role": "user", "content": prompt}]
         )
-        raw = re.sub(r"```json|```", "", response_text(response)).strip()
-        return json.loads(raw)
+        return parse_report_json(response_text(response))
     except Exception:
         return term_data
 
