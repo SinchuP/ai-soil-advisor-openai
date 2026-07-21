@@ -3,6 +3,7 @@ import pandas as pd
 import json
 import re
 import os
+import matplotlib.pyplot as plt
 from pathlib import Path
 from openai import OpenAI
 from dotenv import load_dotenv
@@ -859,6 +860,49 @@ def calculate_fertiliser_products(fert_recs, farm_size_acres):
     return results
 
 
+def show_cost_breakdown_chart(chart_df):
+    """Render a readable product cost chart for the fertiliser calculator."""
+    if chart_df.empty:
+        return
+
+    cost_col = next((col for col in chart_df.columns if col.startswith("Est. Cost")), None)
+    if cost_col is None:
+        return
+
+    plot_df = chart_df.copy()
+    plot_df[cost_col] = pd.to_numeric(plot_df[cost_col], errors="coerce").fillna(0)
+    plot_df = plot_df[plot_df[cost_col] > 0].sort_values(cost_col, ascending=True)
+    if plot_df.empty:
+        st.info("No product costs available to chart.")
+        return
+
+    fig_height = max(3.2, 0.55 * len(plot_df) + 1.2)
+    fig, ax = plt.subplots(figsize=(11, fig_height))
+    bars = ax.barh(plot_df["Product"], plot_df[cost_col], color="#1f8f4a")
+
+    ax.set_xlabel("Estimated Cost (Rs.)")
+    ax.set_ylabel("Product")
+    ax.set_title("")
+    ax.grid(axis="x", linestyle="--", alpha=0.25)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+
+    max_cost = float(plot_df[cost_col].max())
+    ax.set_xlim(0, max_cost * 1.18)
+    for bar, value in zip(bars, plot_df[cost_col]):
+        ax.text(
+            bar.get_width() + max_cost * 0.02,
+            bar.get_y() + bar.get_height() / 2,
+            f"Rs. {value:,.0f}",
+            va="center",
+            fontsize=10,
+        )
+
+    fig.tight_layout()
+    st.pyplot(fig, use_container_width=True)
+    plt.close(fig)
+
+
 def chat_with_advisor(user_msg, history, soil_context, language):
     lang = LANGUAGES.get(language, "English")
     system_prompt = f"""You are a friendly and knowledgeable agricultural advisor (Krishi Sahayak) helping Indian farmers.
@@ -1264,7 +1308,7 @@ elif page == "fertiliser":
                 .sum()
                 .sort_values(by="Est. Cost (₹)", ascending=False)
             )
-            st.bar_chart(chart_df, x="Product", y="Est. Cost (₹)", use_container_width=True)
+            show_cost_breakdown_chart(chart_df)
         else:
             st.success("✅ No major nutrient deficiencies detected — standard maintenance doses may suffice.")
 
