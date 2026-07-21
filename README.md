@@ -73,12 +73,15 @@ The main engineering decision made with Codex was to use the LLM only for explan
 
 ## Setup
 
-### 1. Clone the repository
+### 1. Get the project
 
-```bash
-git clone https://github.com/Gen-AI-Hackathon-2026/Team-B5.git
-cd Team-B5
+Open or download this repository from your individual GitHub submission page:
+
+```text
+https://github.com/SinchuP/ai-soil-advisor-openai
 ```
+
+Then open a terminal in the project root directory.
 
 ### 2. Create and activate a virtual environment
 
