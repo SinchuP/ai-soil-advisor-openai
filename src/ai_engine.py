@@ -15,7 +15,6 @@ References:
 import json
 import os
 import pickle
-import anthropic
 import pandas as pd
 import numpy as np
 from pathlib import Path
@@ -35,6 +34,14 @@ def _get_anthropic_client() -> Any:
     """Create the Anthropic client only when an AI report is requested."""
     global _anthropic_client
     if _anthropic_client is None:
+        try:
+            import anthropic
+        except ImportError as exc:
+            raise RuntimeError(
+                "The optional Anthropic package is not installed. Install `anthropic` "
+                "or use the local report fallback."
+            ) from exc
+
         api_key = os.getenv("ANTHROPIC_API_KEY")
         if not api_key or api_key == "sk-ant-your-key-here":
             raise RuntimeError(
